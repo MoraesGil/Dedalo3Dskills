@@ -1,6 +1,6 @@
 # Dedalo3Dskills
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-64e3a6.svg)](LICENSE) · [Português brasileiro](README.pt-BR.md) · [All six skills](#skill-catalog) · [Install](#install)
+[![License: MIT](https://img.shields.io/badge/License-MIT-64e3a6.svg)](LICENSE) · [Português brasileiro](README.pt-BR.md) · [Skill catalog](#skill-catalog) · [Install](#install)
 
 Prepare an editable print project. These skills solve problems we ran into at the printer: a purge tower that breaks halfway up a tall part, a handle that rocks on the bed, or support that locks a joint. **For print preparation, the file you get back is the configured `.3mf`.** You can open it and slice it again. Only the slicer writes G-code; the skills read a temporary slice to check the result.
 
@@ -30,6 +30,7 @@ Open a skill name for its story, an example request and the result to expect. Cl
 | --- | --- | --- |
 | [<img src="assets/previews/burj-tall-print.svg" width="156" alt="Burj tower beside a tall part">](assets/previews/burj-tall-print.svg) | [Burj tower](skills/printing/torre-burj/README.md) | Add one purge/priming tower matched to the part and its actual tool changes. |
 | [<img src="assets/previews/prender-3d.gif" width="156" alt="Low supports on a handle">](assets/previews/prender-3d.gif) | [Prender3D](skills/printing/prender-3d/README.md) | Brace fixed walls without filling the socket or adding a solid base. |
+| [<img src="assets/previews/suporte-removivel-3d.gif" width="156" alt="Clearance between support and a sidewall">](assets/previews/suporte-removivel-3d.gif) | [Removable support](skills/printing/suporte-removivel-3d/README.md) | Support an overhang and keep the adjacent wall clear for removal. |
 | [<img src="assets/previews/analyze-3d-geometry.gif" width="156" alt="A cross-section through a part">](assets/previews/analyze-3d-geometry.gif) | [Analyze 3D geometry](skills/analysis/analyze-3d-geometry/README.md) | Measure the first-layer section and identify what must stay clear. Read-only report. |
 | [<img src="assets/previews/custom-footprint.gif" width="156" alt="Contact zones around a footprint">](assets/previews/custom-footprint.gif) | [Custom footprint](skills/printing/custom-footprint/README.md) | Plan exactly where support may touch. The planner returns a JSON plan. |
 | [<img src="assets/previews/prender-polvo-3d.gif" width="156" alt="Protected octopus joints">](assets/previews/prender-polvo-3d.gif) | [PrenderPolvo3D](skills/printing/prender-polvo-3d/README.md) | Hold the fixed body of a compatible octopus while leaving its eight arms free. |
@@ -48,7 +49,7 @@ Inspect the native slice. If the paths are wrong, correct the **project** and sl
 Use the [skills CLI](https://github.com/vercel-labs/skills):
 
 ```bash
-npx skills@latest add MoraesGil/Dedalo3Dskills --skill analyze-3d-geometry custom-footprint prender-3d prender-polvo-3d torre-burj destacar-relevo-3d
+npx skills@latest add MoraesGil/Dedalo3Dskills --skill analyze-3d-geometry custom-footprint prender-3d prender-polvo-3d torre-burj destacar-relevo-3d suporte-removivel-3d
 ```
 
 Choose your agent when prompted. Installation is project-local by default. Analysis, footprint and octopus skills reuse `prender-3d`. For custom footprints, also install `analyze-3d-geometry`. Burj is self-contained. Install the dependencies named in each skill; the installer may not resolve them automatically.

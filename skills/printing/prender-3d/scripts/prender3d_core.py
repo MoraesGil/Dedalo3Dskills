@@ -29,6 +29,7 @@ RELS = '3D/_rels/3dmodel.model.rels'
 PACKAGE = 'http://schemas.openxmlformats.org/package/2006/relationships'
 MODEL_REL = 'http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel'
 EPS = 1e-7
+RETENTION_XY = 'support_object_xy_distance'
 
 
 def md(node, key, value):
@@ -168,6 +169,18 @@ def _metadata(node):
     return result
 
 
+def _retention_xy(settings, root_config):
+    """Resolve clearance from the reviewed request or this object only."""
+    existing = root_config.find(f"metadata[@key='{RETENTION_XY}']")
+    value = settings.get(RETENTION_XY, existing.get('value') if existing is not None else None)
+    text = str(value).strip() if isinstance(value, (str, int, float)) else ''
+    decimal_mm = r'[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?'
+    if not re.fullmatch(decimal_mm, text) or not 0 <= float(text) < 0.6:
+        raise ValueError(f"Root {root_config.get('id')}: set a reviewed {RETENTION_XY} "
+                         "in mm (0 <= value < 0.6) for its native retention support")
+    return text
+
+
 def _reference(current, target):
     if not target:
         return current
@@ -273,6 +286,7 @@ def apply_regions(data, root_id, frame, regions, settings, *, owner='Prender3D',
     allow_sacrificial_normal_parts keyword must stay False; it cannot authorize
     a solid collar or network. Material selection belongs to the root process
     support_filament/support_interface_filament settings, not region extruders.
+    Prender3D requires a reviewed XY clearance in the request or on the target.
     Signed legacy normal auxiliaries may be removed or converted to modifiers;
     unsigned product parts and foreign owners remain unchanged.
     Multiple owners coexist: per-part role markers recover older ownership when
@@ -298,16 +312,6 @@ def apply_regions(data, root_id, frame, regions, settings, *, owner='Prender3D',
         raise ValueError('Frame heights must be finite and ordered')
     if not isinstance(regions, (list, tuple)) or not isinstance(settings, dict):
         raise ValueError('Regions must be a sequence and settings a mapping')
-    native_settings = {}
-    for key, value in settings.items():
-        if (not isinstance(key, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', key)
-                or key in {'name', 'matrix', 'extruder', 'id', 'uuid'} or key.startswith(('source_', 'Prender3D'))):
-            raise ValueError('Settings must contain process fields only')
-        if not isinstance(value, (str, int, float, bool)) or (
-                isinstance(value, (int, float)) and not math.isfinite(value)) or (
-                isinstance(value, str) and re.fullmatch(r'[+-]?(?:nan|inf(?:inity)?)', value.strip(), re.I)):
-            raise ValueError('Settings must be finite native scalar values')
-        native_settings[key] = str(int(value)) if isinstance(value, bool) else str(value)
     try:
         root, cfg = _xml(data[MAIN]), _xml(data[CONFIG])
     except KeyError as exc:
@@ -319,6 +323,18 @@ def apply_regions(data, root_id, frame, regions, settings, *, owner='Prender3D',
     if len(objs) != 1 or len(configs) != 1:
         raise ValueError('One configured multipart root is required')
     obj, ocfg = objs[0], configs[0]
+    if owner == 'Prender3D':
+        settings = {**settings, RETENTION_XY: _retention_xy(settings, ocfg)}
+    native_settings = {}
+    for key, value in settings.items():
+        if (not isinstance(key, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', key)
+                or key in {'name', 'matrix', 'extruder', 'id', 'uuid'} or key.startswith(('source_', 'Prender3D'))):
+            raise ValueError('Settings must contain process fields only')
+        if not isinstance(value, (str, int, float, bool)) or (
+                isinstance(value, (int, float)) and not math.isfinite(value)) or (
+                isinstance(value, str) and re.fullmatch(r'[+-]?(?:nan|inf(?:inity)?)', value.strip(), re.I)):
+            raise ValueError('Settings must be finite native scalar values')
+        native_settings[key] = str(int(value)) if isinstance(value, bool) else str(value)
     components = obj.find('m:components', NS)
     if components is None or obj.find('m:mesh', NS) is not None:
         raise ValueError('A multipart component root is required')
@@ -374,6 +390,13 @@ def apply_regions(data, root_id, frame, regions, settings, *, owner='Prender3D',
             raise ValueError('Ownership marker conflicts with target root')
     owned_normal = {pid for pid in owned if parts[pid].get('subtype') == 'normal_part'}
     effective_profile = _profile(profile if profile is not None else own_record.get('profile'))
+    if owner == 'Prender3D' and isinstance(effective_profile, dict):
+        # Grid profiles also tell later process transfers which root overrides to keep.
+        keys = effective_profile.get('preserve_process_keys')
+        if isinstance(keys, list) and RETENTION_XY not in keys:
+            keys.append(RETENTION_XY)
+        if isinstance(effective_profile.get('object_process'), dict):
+            effective_profile['object_process'][RETENTION_XY] = native_settings[RETENTION_XY]
     plate_ids, memberships = set(), []
     for plate in cfg.findall('plate'):
         for instance in plate.findall('model_instance'):

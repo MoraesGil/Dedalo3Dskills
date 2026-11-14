@@ -38,4 +38,4 @@ python -m pip install -r tools/requirements-previews.txt
 python tools/render_previews.py
 ```
 
-This optional renderer produces five procedural GIFs and preserves the contributed relief GIF and poster byte-for-byte. It writes the six-entry catalog and collection banner. It consumes no client models and makes no measurements of an actual print. See [preview details](../assets/previews/README.md).
+This optional renderer produces six procedural GIFs and preserves the contributed relief GIF and poster byte-for-byte. It writes the seven-entry catalog and collection banner. It consumes no client models and makes no measurements of an actual print. See [preview details](../assets/previews/README.md).

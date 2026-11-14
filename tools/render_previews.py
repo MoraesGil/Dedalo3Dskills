@@ -312,12 +312,57 @@ def burj(t):
     return c.finish()
 
 
+def removable_support(t):
+    phase = min(2, int(t * 3))
+    captions = [
+        "1  Locate the support beside the part wall and below the overhang",
+        "2  Test 0.6 mm as a candidate for the lateral XY clearance",
+        "3  Check the vertical Z gap below the overhang separately",
+    ]
+    c = base("Removable support", "Ordinary support under an overhang", t, captions[phase])
+    c.text((44, 126), "SECTION / NOT TO SCALE", 12, MUTED)
+
+    wall, support_left, support_right = 244, 294, 392
+    floor, underside, support_top = 325, 187, 214
+    c.line([(64, floor), (440, floor)], GRAY, 2)
+    c.polygon([(138, floor), (138, 153), (414, 153), (414, underside),
+               (wall, underside), (wall, floor)], DARK, WHITE, 2)
+    c.text((181, 260), "Part", 17, WHITE, anchor="mm")
+    visible_top = round(floor - (floor - support_top) * min(1, 0.25 + 3 * t))
+    c.rect((support_left, visible_top, support_right, floor), BG, GREEN, 2)
+    for y in range(floor - 8, visible_top + 1, -16):
+        c.line([(support_left + 3, y), (support_right - 3, y)], GREEN, 1)
+    c.text((343, 336), "Support", 14, GREEN, anchor="mm")
+
+    c.text((482, 178), "XY / side clearance", 18, AMBER)
+    c.text((482, 202), "0.6 mm to test", 18, WHITE)
+    if phase >= 1:
+        y = 269
+        middle = (wall + support_left) / 2
+        c.arrow((middle, y), (wall, y), AMBER)
+        c.arrow((middle, y), (support_left, y), AMBER)
+        c.text((middle, y - 17), "XY", 15, AMBER, anchor="mm")
+
+    c.text((482, 252), "Z / top clearance", 18, BLUE)
+    c.text((482, 276), "Separate setting", 16, WHITE)
+    if phase == 2:
+        x = 429
+        middle = (underside + support_top) / 2
+        c.dashed((414, underside), (x + 4, underside), BLUE, 1)
+        c.dashed((support_right, support_top), (x + 4, support_top), BLUE, 1)
+        c.arrow((x, middle), (x, underside), BLUE)
+        c.arrow((x, middle), (x, support_top), BLUE)
+        c.text((x + 11, middle), "Z", 15, BLUE, anchor="lm")
+    return c.finish()
+
+
 SCENES = {
     "prender-3d": grip,
     "prender-polvo-3d": octopus,
     "analyze-3d-geometry": geometry,
     "custom-footprint": footprint,
     "torre-burj": burj,
+    "suporte-removivel-3d": removable_support,
 }
 
 
@@ -401,12 +446,17 @@ def write_preview_docs(output_dir, rows):
         "caption_en": "A reference-guided raised outline and its buried root. Concept only; no native slice or print test.",
         "caption_pt_br": "Contorno elevado guiado por referência e sua raiz embutida. Conceito sem fatiamento nativo nem teste físico.",
         "alt": "Synthetic concept: flat part versus raised outline, buried root and material-priority checks."}
+    labels["suporte-removivel-3d"] = {
+        "title": "Removable support",
+        "caption_en": "Test 0.6 mm of XY clearance between ordinary support and a side wall. Set the vertical gap under the overhang separately.",
+        "caption_pt_br": "Teste 0,6 mm de folga XY entre o suporte comum e a parede lateral. Ajuste separadamente a folga vertical sob a saliência.",
+        "alt": "Concept cross-section, not to scale, with a horizontal XY dimension beside the wall and a vertical Z dimension under the overhang."}
     lines = ["# Skill previews", "",
              "These are original synthetic concept diagrams. They are not application recordings, native slicer previews, calibrated physics, or physical print results.", "",
-             "Render the five procedural previews and preserve the contributed relief media from the repository root:", "",
+             "Render the six procedural previews and preserve the contributed relief media from the repository root:", "",
              "    python -m pip install -r tools/requirements-previews.txt",
              "    python tools/render_previews.py", "",
-             "The five procedural scenes use Pillow's bundled font and no customer models. The contributed relief GIF and its synthetic geometry poster are copied byte-for-byte from tracked assets; their original composition source is not included. The renderer also writes the collection banner and six-entry catalog. PNGs provide static fallbacks. Procedural pixel output can change when the dependency changes.", ""]
+             "The six procedural scenes use Pillow's bundled font and no customer models. The contributed relief GIF and its synthetic geometry poster are copied byte-for-byte from tracked assets; their original composition source is not included. The renderer also writes the collection banner and seven-entry catalog. PNGs provide static fallbacks. Procedural pixel output can change when the dependency changes.", ""]
     for row in rows:
         entry = dict(row, **labels[row["skill"]])
         catalog["previews"].append(entry)

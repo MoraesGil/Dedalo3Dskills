@@ -8,6 +8,8 @@ O Prender3D nasceu da experiência de imprimir cabos altos. Um cabo pode ficar e
 
 *Ilustração conceitual do apoio lateral.*
 
+Use uma folga XY própria para a presilha. Ela precisa ficar perto o bastante da parede fixa para segurar a peça e sair sem se fundir. Os **0,60 mm** do tutorial servem para afastar o suporte comum da lateral. Confira as larguras das linhas no fatiamento e teste a remoção com o material previsto. [Suporte removível para saliências](../suporte-removivel-3d/README.pt-BR.md)
+
 ## Experimente em um cabo
 
 > Use Prender3D neste cabo em pé. Apoie a parede externa fixa nos primeiros 3 mm de altura. Use brim externo e deixe o encaixe aberto. Entregue o 3MF preparado.

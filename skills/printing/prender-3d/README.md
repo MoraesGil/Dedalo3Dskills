@@ -8,6 +8,8 @@ Prender3D grew out of printing tall grips. A grip can stand upright on a narrow 
 
 *Concept illustration of lateral support.*
 
+Set the lateral XY clearance on the retaining object. Keep the clip close enough to steady the fixed wall and release without fusing. The **0.60 mm** tutorial setting clears ordinary support away from a wall. Check extrusion widths in the slice and test release with the intended material. [Removable support for overhangs](../suporte-removivel-3d/README.md)
+
 ## Try it on a handle
 
 > Use Prender3D on this upright handle. Brace the fixed outer wall within the bottom 3 mm. Use an outer brim and keep the socket open. Return the prepared 3MF.

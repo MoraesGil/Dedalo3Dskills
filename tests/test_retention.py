@@ -39,6 +39,7 @@ def load(name, file):
 def process(brim='no_brim'):
     return {'enable_support': '1', 'support_type': 'tree(manual)',
             'support_style': 'tree_slim', 'support_filament': '1',
+            'support_object_xy_distance': '0.15',
             'support_interface_filament': '1', 'brim_type': brim,
             'brim_width': '4' if brim != 'no_brim' else '0'}
 
@@ -100,6 +101,34 @@ class GeometryTests(unittest.TestCase):
 
 
 class CoreTests(unittest.TestCase):
+    def test_retention_requires_valid_xy_on_target_or_in_request(self):
+        xy = 'support_object_xy_distance'
+        frame = {'bed_z_local': 0, 'top_z_local': 30}
+        for root_xy, requested in [(None, None), ('0.6', None), ('-0.1', None),
+                                   ('0.1', '0.6'), ('0.1', 1), ('0.1', '0.2%'),
+                                   ('0.1', 'nan'), ('0.1', False), ('0.1', -0.01)]:
+            with self.subTest(root_xy=root_xy, requested=requested):
+                data = make_project()
+                project_file = 'Metadata/project_settings.config'
+                data[project_file] = json.dumps({**json.loads(data[project_file]), xy: '0.6'}).encode()
+                cfg = E.fromstring(data[core.CONFIG])
+                if root_xy is not None:
+                    core.md(cfg.find(f"object[@id='{ROOT_ID}']"), xy, root_xy)
+                data[core.CONFIG] = E.tostring(cfg)
+                settings = {} if requested is None else {xy: requested}
+                before = dict(data)
+                with self.assertRaisesRegex(ValueError, xy):
+                    core.apply_regions(data, ROOT_ID, frame, regions(), settings, height_limit_mm=3)
+                self.assertEqual(data, before)
+
+    def test_other_modifier_owners_keep_their_xy_policy(self):
+        data = make_project()
+        frame = {'bed_z_local': 0, 'top_z_local': 30}
+        xy = 'support_object_xy_distance'
+        result = core.apply_regions(data, ROOT_ID, frame, regions(), {xy: '0.6'},
+                                    owner='OtherOwner', height_limit_mm=3)
+        self.assertEqual(result['settings'][xy], '0.6')
+
     def test_idempotent_native_modifiers_preserve_product_paint_and_negatives(self):
         data = make_project(negative=True)
         before = product_snapshot(data)
@@ -157,7 +186,12 @@ class WrapperTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='dedalo-synthetic-') as temporary:
             directory = Path(temporary)
             source = directory / 'source.3mf'
-            raw = encode_members(make_project(negative=True))
+            xy = 'support_object_xy_distance'
+            data = make_project(negative=True)
+            cfg = E.fromstring(data[core.CONFIG])
+            core.md(cfg.find(f"object[@id='{ROOT_ID}']"), xy, '0.6')
+            data[core.CONFIG] = E.tostring(cfg)
+            raw = encode_members(data)
             source.write_bytes(raw)
             hash_value = hashlib.sha256(raw).hexdigest()
             rfile = directory / 'regions.json'
@@ -177,7 +211,9 @@ class WrapperTests(unittest.TestCase):
             self.assertEqual(output.stat().st_mode & 0o777, 0o600)
             with zipfile.ZipFile(output) as archive:
                 staged = {n: archive.read(n) for n in archive.namelist()}
-            self.assertEqual(product_snapshot(staged), product_snapshot(make_project(negative=True)))
+            self.assertEqual(product_snapshot(staged), product_snapshot(data))
+            target = E.fromstring(staged[core.CONFIG]).find(f"object[@id='{ROOT_ID}']")
+            self.assertEqual(target.find(f"metadata[@key='{xy}']").get('value'), '0.15')
             rejected = subprocess.run(command, capture_output=True, text=True)
             self.assertNotEqual(rejected.returncode, 0)
             self.assertEqual(source.read_bytes(), raw)
@@ -204,6 +240,8 @@ class WrapperTests(unittest.TestCase):
                         json.loads((example / 'regions.json').read_text()),
                         json.loads((example / 'process.json').read_text()), 3)
             self.assertEqual(set(result['generated_ids']), {'east', 'north', 'west', 'south', 'upper'})
+            self.assertEqual(result['settings']['support_object_xy_distance'], '0')
+            self.assertEqual(result['settings']['support_object_first_layer_gap'], '0.6')
             self.assertEqual(source.read_bytes(), raw)
 
     def test_wrapper_rejects_machine_material_quality_and_raft_overrides(self):
@@ -231,16 +269,38 @@ class WrapperTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='dedalo-grid-') as temporary:
             directory = Path(temporary)
             source = directory / 'source.3mf'
-            raw = encode_members(make_project(plate_count=2))
+            xy = 'support_object_xy_distance'
+            data = make_project(plate_count=2)
+            project_file = 'Metadata/project_settings.config'
+            data[project_file] = json.dumps({**json.loads(data[project_file]), xy: '0.6'}).encode()
+            source_config = E.fromstring(data[core.CONFIG])
+            original = source_config.find(f"object[@id='{ROOT_ID}']")
+            core.md(original, xy, '0.22')
+            core.md(original, 'support_object_first_layer_gap', '0.6')
+            data[core.CONFIG] = E.tostring(source_config)
+            raw = encode_members(data)
             source.write_bytes(raw)
             output = directory / 'candidate.3mf'
+            reviewed = process('outer_only')
+            del reviewed[xy]
             result = prepare_retention_grid.prepare(source, output, hashlib.sha256(raw).hexdigest(), ROOT_ID,
                         count=4, height_mm=3, min_gap_ratio=.1, pitch_mm=25,
-                        process_overrides=process('outer_only'), native_profile={}, retention_extruder=1)
+                        process_overrides=reviewed, native_profile={}, retention_extruder=1)
             self.assertEqual(len(set(result['root_ids'])), 4)
             self.assertTrue(result['native_support_only'])
             self.assertEqual(result['positive_retention_parts'], 0)
             self.assertEqual(source.read_bytes(), raw)
+            with zipfile.ZipFile(output) as archive:
+                cfg = E.fromstring(archive.read(core.CONFIG))
+                self.assertEqual(json.loads(archive.read(project_file))[xy], '0.6')
+                profiles = json.loads(archive.read(core.PROVENANCE))['roots']
+            self.assertEqual(E.tostring(cfg.find(f"object[@id='{ROOT_ID}']")), E.tostring(original))
+            for rid in result['root_ids']:
+                target = cfg.find(f"object[@id='{rid}']")
+                self.assertEqual(target.find(f"metadata[@key='{xy}']").get('value'), '0.22')
+                self.assertEqual(target.find("metadata[@key='support_object_first_layer_gap']").get('value'), '0.6')
+                self.assertIn(xy, profiles[str(rid)]['profile']['preserve_process_keys'])
+                self.assertEqual(profiles[str(rid)]['profile']['object_process'][xy], '0.22')
 
 
 class OctopusTests(unittest.TestCase):
